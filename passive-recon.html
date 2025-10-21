@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Passive Recon — Browser</title>
+<style>
+  /* Glassy / modern UI (glassmorphism) */
+  :root{
+    --bg:#0f1724;
+    --glass-bg: rgba(255,255,255,0.06);
+    --glass-border: rgba(255,255,255,0.12);
+    --accent: #7c3aed;
+    --muted: #9aa4b2;
+    --card-radius: 16px;
+    --gap: 14px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", "Helvetica Neue", monospace;
+  }
+  html,body{height:100%;background:
+    radial-gradient(1000px 400px at 10% 10%, rgba(124,58,237,0.08), transparent 8%),
+    radial-gradient(800px 300px at 90% 90%, rgba(56,189,248,0.03), transparent 8%),
+    linear-gradient(180deg,#071126 0%, #081227 100%);
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    color: #e6eef8;
+    margin:0;
+  }
+  .wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:36px;}
+  .panel{
+    width:100%;max-width:1100px;
+    backdrop-filter: blur(12px) saturate(120%);
+    background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));
+    border: 1px solid var(--glass-border);
+    border-radius: var(--card-radius);
+    padding:28px;
+    box-shadow: 0 10px 30px rgba(2,6,23,0.6);
+    display:grid;grid-template-columns: 1fr 420px; gap:24px;
+  }
+  header{grid-column:1/-1; display:flex; gap:16px; align-items:center;}
+  .logo{
+    width:56px;height:56px;border-radius:12px;
+    background:linear-gradient(135deg,var(--accent),#06b6d4);
+    display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;
+    box-shadow: 0 6px 22px rgba(124,58,237,0.12), inset 0 -6px 18px rgba(0,0,0,0.25);
+  }
+  h1{font-size:20px;margin:0}
+  p.lead{margin:0;color:var(--muted);font-size:13px}
+  .left{padding-top:6px}
+  .controls{display:flex;flex-direction:column;gap:12px}
+  .row{display:flex;gap:12px}
+  input[type=text], select{
+    background:transparent;border:1px solid rgba(255,255,255,0.06);padding:10px 12px;border-radius:10px;color:inherit;
+    outline:none;font-size:14px;width:100%;
+  }
+  .small{font-size:12px;color:var(--muted)}
+  .btn{
+    background:linear-gradient(180deg,var(--accent), #4f46e5);border:none;padding:10px 14px;border-radius:10px;color:white;
+    cursor:pointer;font-weight:600;box-shadow: 0 6px 18px rgba(79,70,229,0.18);
+  }
+  .btn:active{transform:translateY(1px)}
+  .panel .right{
+    display:flex;flex-direction:column;gap:12px;padding:8px;
+  }
+  .card{
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.015));
+    border-radius:12px;padding:12px;border:1px solid rgba(255,255,255,0.04);
+  }
+  pre.output{
+    background:rgba(3,7,18,0.6);border-radius:10px;padding:12px;overflow:auto;height:420px;font-family:var(--mono);
+    margin:0;border:1px solid rgba(255,255,255,0.03);
+  }
+  .meta{display:flex;gap:10px;flex-wrap:wrap}
+  .chip{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:6px 10px;border-radius:999px;font-size:12px;color:var(--muted);border:1px solid rgba(255,255,255,0.03)}
+  footer.small{grid-column:1/-1;color:var(--muted);font-size:12px;margin-top:8px}
+  .toggle{display:flex;align-items:center;gap:8px}
+  label.switch{position:relative;display:inline-block;width:46px;height:26px}
+  label.switch input{opacity:0;width:0;height:0}
+  .slider{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background:rgba(255,255,255,0.06);border-radius:999px;border:1px solid rgba(255,255,255,0.04)}
+  .slider:before{position:absolute;content:\"\";height:20px;width:20px;left:3px;top:3px;background:white;border-radius:50%;transition:0.15s;box-shadow:0 3px 8px rgba(2,6,23,0.6)}
+  input:checked + .slider{background:linear-gradient(90deg,var(--accent),#06b6d4)}
+  input:checked + .slider:before{transform:translateX(20px)}
+  .muted-note{font-size:12px;color:var(--muted);margin-top:6px}
+  .error{color:#ffb4b4;font-weight:600}
+  @media (max-width:980px){
+    .panel{grid-template-columns:1fr; padding:18px}
+    .right{order:3}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel" role="application" aria-label="Passive Recon Scanner">
+    <header>
+      <div class="logo">PR</div>
+      <div class="left">
+        <h1>Passive Recon — Browser</h1>
+        <p class="lead">Passive header & link collection, robots/sitemap fetch, and security-header checks. Browser-only (CORS-limited).</p>
+      </div>
+    </header>
+
+    <!-- Left: controls & results -->
+    <div>
+      <div class="card controls">
+        <div>
+          <label class="small">Target URL</label>
+          <input id="target" type="text" placeholder="https://example.com" value="" />
+          <div class="muted-note">Enter full URL (including https://). If the target blocks cross-origin requests you'll see a CORS message — see help below.</div>
+        </div>
+
+        <div class="row">
+          <div style="flex:1">
+            <label class="small">CORS proxy (optional)</label>
+            <input id="proxy" type="text" placeholder="Leave blank for direct fetch. Example: http://localhost:8080/" />
+            <div class="muted-note">If direct fetch fails due to CORS, use a proxy (local or public). See instructions below for how to run a simple local CORS proxy.</div>
+          </div>
+        </div>
+
+        <div class="row" style="align-items:center">
+          <div class="toggle" style="flex:1">
+            <label class="small" style="min-width:120px">Attempt TLS info (browser-limited)</label>
+            <label class="switch">
+              <input id="tryTls" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+            <div class="small" style="color:var(--muted)">Note: browsers can't access full certificate details — enabling this will attempt a fetch trick but may still be blocked.</div>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:12px;align-items:center">
+          <button id="scanBtn" class="btn">Scan (passive)</button>
+          <button id="clearBtn" class="btn" style="background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)">Clear</button>
+          <div style="flex:1"></div>
+          <div class="chip" id="lastStatus">Ready</div>
+        </div>
+
+        <div class="muted-note">
+          <strong>Legal:</strong> Only scan domains you own or have explicit permission to test. This tool does <em>not</em> attack or fuzz — it's passive only.
+        </div>
+      </div>
+
+      <div style="height:14px"></div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><strong>Summary</strong></div>
+          <div class="meta" id="metaChips"></div>
+        </div>
+        <pre id="summary" class="output" aria-live="polite">No scan performed yet.</pre>
+      </div>
+
+    </div>
+
+    <!-- Right: raw output -->
+    <div class="right">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong>Raw Results</strong>
+          <div class="small">JSON / raw body</div>
+        </div>
+        <pre id="raw" class="output">—</pre>
+      </div>
+
+      <div class="card">
+        <strong>Help & CORS options</strong>
+        <div class="small" style="margin-top:8px">
+          Browser security prevents reading many headers or bodies when the target doesn't allow cross-origin requests (CORS). If you see a CORS error:
+          <ul style="margin:8px 0 0 18px">
+            <li>Option A (recommended for local testing): run a tiny local CORS proxy and set the <code>proxy</code> field to <code>http://localhost:8080/</code>. Example Node server below.</li>
+            <li>Option B: use a public CORS proxy (beware privacy and rate limits). Example: <code>https://corsproxy.io/?</code> — but behavior varies and headers may be lost.</li>
+          </ul>
+        </div>
+
+        <details style="margin-top:8px">
+          <summary class="small">Quick local CORS proxy (Node) — paste & run</summary>
+          <pre class="small" style="background:transparent;color:var(--muted);margin-top:8px">
+# Install once:
+npm install -g cors-anywhere
+
+# Run locally:
+PORT=8080 npx cors-anywhere
+# Then in the proxy input use: http://localhost:8080/
+          </pre>
+          <div class="small" style="margin-top:6px;color:var(--muted)">
+            Note: cors-anywhere docs: you may need to allow your origin or use the demo with caution. Running your own local proxy is safest for testing.
+          </div>
+        </details>
+      </div>
+
+      <div class="card small">
+        <strong>Limitations</strong>
+        <ul>
+          <li>Cannot perform active fuzzing/directory brute-force or port scans in-browser.</li>
+          <li>Browsers cannot read TLS certificate details directly — for full TLS inspection run a server-side tool.</li>
+          <li>If the response doesn't expose headers via CORS, only limited info will be available.</li>
+        </ul>
+      </div>
+    </div>
+
+    <footer class="small">Passive Recon — browser-only • No active attacks • Save as <code>passive-recon.html</code> and open in your browser</footer>
+  </div>
+</div>
+
+<script>
+/*
+  Passive recon front-end-only logic:
+  - Attempts to fetch target URL (optionally via proxy).
+  - Reads response.status and response.headers (if CORS exposes them).
+  - Fetches /robots.txt and /sitemap.xml.
+  - Parses HTML body and extracts links (DOMParser).
+  - Does NOT perform any intrusive actions.
+*/
+
+const $ = id => document.getElementById(id);
+const scanBtn = $('scanBtn');
+const clearBtn = $('clearBtn');
+const targetInput = $('target');
+const proxyInput = $('proxy');
+const lastStatus = $('lastStatus');
+const rawOut = $('raw');
+const summaryOut = $('summary');
+const metaChips = $('metaChips');
+const tryTls = $('tryTls');
+
+function setStatus(text, color){
+  lastStatus.textContent = text;
+}
+
+function makeChip(text){
+  const c = document.createElement('div');
+  c.className = 'chip';
+  c.textContent = text;
+  return c;
+}
+
+function prettyHeaders(headers){
+  const obj = {};
+  try {
+    for (const [k,v] of headers.entries()){
+      obj[k] = v;
+    }
+  } catch(e){
+    return {};
+  }
+  return obj;
+}
+
+function safeURL(s){
+  try{
+    return new URL(s).href;
+  }catch(e){
+    // try adding https
+    try { return new URL('https://' + s).href; } catch(e2){ return null; }
+  }
+}
+
+// build fetch target optionally using proxy prefix
+function buildFetchUrl(proxyPrefix, target){
+  if (!proxyPrefix) return target;
+  // If proxy looks like "https://corsproxy.io?url=" style where param appended
+  if (proxyPrefix.includes('?')) {
+    // ensure trailing param uses url= or q=
+    if (proxyPrefix.endsWith('=') || proxyPrefix.endsWith('&')) return proxyPrefix + encodeURIComponent(target);
+    // as fallback, append target
+    return proxyPrefix + encodeURIComponent(target);
+  }
+  // otherwise just prefix
+  return proxyPrefix.replace(/\/+$/,'') + '/' + target.replace(/^https?:\/\//,'');
+}
+
+async function attemptFetch(url, opts = { method: 'GET' }){
+  // try fetch and return object { ok, status, headers, bodyText, corsError:bool, error }
+  try {
+    const resp = await fetch(url, Object.assign({ mode: 'cors', redirect: 'follow' }, opts));
+    const headObj = prettyHeaders(resp.headers || new Headers());
+    let text = '';
+    const contentType = resp.headers.get ? resp.headers.get('content-type') : null;
+    const wantText = (contentType && (contentType.includes('text') || contentType.includes('html') || contentType.includes('xml'))) || true;
+    try {
+      if (wantText) text = await resp.text();
+    } catch(e){
+      text = '';
+    }
+    return { ok: resp.ok, status: resp.status, statusText: resp.statusText, headers: headObj, body: text, url: resp.url };
+  } catch (err){
+    // Could be CORS or network error
+    const message = String(err || '');
+    return { ok:false, error: message, corsError: /Failed to fetch|NetworkError|CORS|TypeError/.test(message), details: message };
+  }
+}
+
+function extractLinksFromHtml(html, base){
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, 'text/html');
+  const anchors = Array.from(doc.querySelectorAll('a[href]')).map(a => a.getAttribute('href'));
+  const urls = new Set();
+  anchors.forEach(h => {
+    try {
+      const abs = new URL(h, base).href;
+      urls.add(abs);
+    } catch(e){}
+  });
+  return Array.from(urls);
+}
+
+function clearOutputs(){
+  rawOut.textContent = '—';
+  summaryOut.textContent = 'No scan performed yet.';
+  metaChips.innerHTML = '';
+  setStatus('Ready');
+}
+
+clearBtn.addEventListener('click', () => {
+  targetInput.value = '';
+  proxyInput.value = '';
+  clearOutputs();
+});
+
+scanBtn.addEventListener('click', async () => {
+  const rawTarget = targetInput.value.trim();
+  if (!rawTarget) { alert('Enter a target URL (e.g. https://example.com)'); return; }
+  const normalized = safeURL(rawTarget);
+  if (!normalized){ alert('Invalid URL'); return; }
+
+  const proxy = proxyInput.value.trim();
+  setStatus('Scanning…');
+  metaChips.innerHTML = '';
+  rawOut.textContent = 'Working… performing passive fetches (browser-limited)';
+
+  const fetchUrl = buildFetchUrl(proxy, normalized);
+  // Primary fetch
+  const primary = await attemptFetch(fetchUrl, { method:'GET' });
+
+  // Build summary object
+  const summary = {
+    url: normalized,
+    fetchedAt: new Date().toISOString(),
+    fetchVia: proxy ? ('proxy: ' + proxy) : 'direct',
+    primary
+  };
+
+  // Attempt robots.txt and sitemap.xml (using same proxy setting)
+  const robotsUrl = buildFetchUrl(proxy, new URL('/robots.txt', normalized).href);
+  const sitemapUrl = buildFetchUrl(proxy, new URL('/sitemap.xml', normalized).href);
+
+  const [robotsFetch, sitemapFetch] = await Promise.allSettled([
+    attemptFetch(robotsUrl, { method:'GET' }),
+    attemptFetch(sitemapUrl, { method:'GET' })
+  ]);
+
+  summary.robots = robotsFetch.status === 'fulfilled' ? robotsFetch.value : { ok:false, error: robotsFetch.reason || 'fetch failed' };
+  summary.sitemap = sitemapFetch.status === 'fulfilled' ? sitemapFetch.value : { ok:false, error: sitemapFetch.reason || 'fetch failed' };
+
+  // Parse HTML links if we have a body
+  summary.links = [];
+  if (primary && primary.body && primary.body.length > 0){
+    try {
+      const links = extractLinksFromHtml(primary.body, normalized).slice(0,1000);
+      summary.links = links;
+    } catch(e){
+      summary.linksError = String(e);
+    }
+  }
+
+  // Create simple security-header checks (from accessible headers)
+  const secHeaders = [
+    'content-security-policy','strict-transport-security','x-frame-options',
+    'x-content-type-options','referrer-policy','permissions-policy','expect-ct'
+  ];
+  summary.security = {};
+  if (primary && primary.headers){
+    secHeaders.forEach(h => { summary.security[h] = primary.headers[h] || null; });
+  }
+
+  // TLS hint: browser can't read cert; we attempt a trick (fetch .well-known/ if available) — but usually not available
+  summary.tls = 'Browser cannot access full TLS certificate info. Use a server-side tool for full TLS inspection.';
+
+  // Show helpful message if CORS likely blocked
+  if (primary && primary.corsError){
+    summary.note = 'CORS or network error detected. Try using a local CORS proxy (see help) or run the Node server version for full results.';
+    setStatus('CORS / network error');
+  } else {
+    setStatus('Done');
+  }
+
+  // Display summary chips
+  metaChips.appendChild(makeChip('Status: ' + (primary && primary.status ? primary.status : '—')));
+  metaChips.appendChild(makeChip('Links: ' + (summary.links ? summary.links.length : 0)));
+  metaChips.appendChild(makeChip('Robots: ' + ((summary.robots && summary.robots.ok) ? 'found' : 'no')));
+  metaChips.appendChild(makeChip('Sitemap: ' + ((summary.sitemap && summary.sitemap.ok) ? 'found' : 'no')));
+
+  // Pretty summary for human reading
+  const pretty = {
+    url: summary.url,
+    fetchedAt: summary.fetchedAt,
+    fetchVia: summary.fetchVia,
+    status: primary && primary.status ? (primary.status + ' ' + (primary.statusText || '')) : (primary && primary.error ? 'error' : 'unknown'),
+    securityHeaders: summary.security,
+    headersAvailable: primary && primary.headers ? Object.keys(primary.headers).slice(0,30) : [],
+    robotsPreview: (summary.robots && summary.robots.body) ? (summary.robots.body.slice(0,1000) + (summary.robots.body.length>1000?'\\n... (truncated)':'')) : 'not found',
+    sitemapPresent: summary.sitemap && summary.sitemap.ok ? true : false,
+    linkCount: summary.links ? summary.links.length : 0,
+    note: summary.note || ''
+  };
+
+  // Set raw and pretty outputs
+  rawOut.textContent = JSON.stringify(summary, null, 2);
+  summaryOut.textContent = JSON.stringify(pretty, null, 2);
+});
+
+</script>
+</body>
+</html>
